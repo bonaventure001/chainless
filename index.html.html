@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chainless — See Onchain, In English</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #06060f;
+    --bg2: #0d0d1a;
+    --bg3: #111124;
+    --green: #00ff88;
+    --green2: #00cc6a;
+    --purple: #a855f7;
+    --red: #ff4466;
+    --amber: #f59e0b;
+    --blue: #3b82f6;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --border: rgba(255,255,255,0.06);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* SCANLINE OVERLAY */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* NOISE TEXTURE */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    opacity: 0.025;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* NAV */
+  nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.2rem 2rem;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: rgba(6,6,15,0.92);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--green);
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .logo-dot {
+    width: 8px; height: 8px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse-dot 2s infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.7); }
+  }
+
+  .nav-status {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--green);
+    font-size: 0.65rem;
+  }
+
+  .live-dot {
+    width: 6px; height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse-dot 1.2s infinite;
+  }
+
+  /* HERO */
+  .hero {
+    padding: 5rem 2rem 3rem;
+    text-align: center;
+    position: relative;
+  }
+
+  .hero-eyebrow {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--green);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.2s forwards;
+  }
+
+  .hero h1 {
+    font-size: clamp(4rem, 10vw, 8rem);
+    font-weight: 800;
+    line-height: 0.9;
+    letter-spacing: -0.04em;
+    background: linear-gradient(135deg, #fff 0%, var(--green) 50%, var(--purple) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.4s forwards;
+  }
+
+  .hero-sub {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 1.5rem;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.6s forwards;
+  }
+
+  .hero-sub span { color: var(--green); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* GRID LAYOUT */
+  .dashboard {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto;
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel {
+    background: var(--bg);
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel-wide { grid-column: span 2; }
+  .panel-full { grid-column: span 3; }
+
+  .panel-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 1.2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .panel-label::before {
+    content: '';
+    display: inline-block;
+    width: 4px; height: 4px;
+    background: var(--green);
+    border-radius: 50%;
+  }
+
+  /* NARRATIVE FEED */
+  .feed-container {
+    height: 320px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .feed-container::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 60px;
+    background: linear-gradient(transparent, var(--bg));
+    pointer-events: none;
+  }
+
+  .feed-item {
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+    animation: slideIn 0.5s ease forwards;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .feed-icon {
+    width: 32px; height: 32px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .feed-icon.whale { background: rgba(59,130,246,0.15); }
+  .feed-icon.bridge { background: rgba(168,85,247,0.15); }
+  .feed-icon.meme { background: rgba(245,158,11,0.15); }
+  .feed-icon.liq { background: rgba(255,68,102,0.15); }
+  .feed-icon.rotate { background: rgba(0,255,136,0.1); }
+  .feed-icon.ape { background: rgba(245,158,11,0.12); }
+
+  .feed-narrative {
+    font-size: 0.85rem;
+    color: var(--text);
+    line-height: 1.4;
+    font-weight: 600;
+  }
+
+  .feed-meta {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+    margin-top: 0.3rem;
+  }
+
+  .feed-tag {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.6rem;
+    font-family: 'Space Mono', monospace;
+    margin-right: 0.3rem;
+    font-weight: 700;
+  }
+
+  .tag-whale { background: rgba(59,130,246,0.2); color: #93c5fd; }
+  .tag-bridge { background: rgba(168,85,247,0.2); color: #d8b4fe; }
+  .tag-meme { background: rgba(245,158,11,0.2); color: #fcd34d; }
+  .tag-liq { background: rgba(255,68,102,0.2); color: #ff7090; }
+  .tag-rotate { background: rgba(0,255,136,0.15); color: var(--green); }
+  .tag-ape { background: rgba(245,158,11,0.15); color: #fcd34d; }
+
+  /* CHAIN ACTIVITY */
+  .chain-bars { display: flex; flex-direction: column; gap: 0.8rem; }
+
+  .chain-row {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .chain-name {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    width: 60px;
+    flex-shrink: 0;
+  }
+
+  .chain-bar-track {
+    flex: 1;
+    height: 8px;
+    background: var(--bg3);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .chain-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 2s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+  }
+
+  .chain-bar-fill::after {
+    content: '';
+    position: absolute;
+    right: 0; top: 0; bottom: 0;
+    width: 20px;
+    background: rgba(255,255,255,0.3);
+    border-radius: 4px;
+    animation: shimmer 2s infinite;
+  }
+
+  @keyframes shimmer {
+    0%, 100% { opacity: 0; }
+    50% { opacity: 1; }
+  }
+
+  .chain-tvl {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--text);
+    width: 55px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .chain-change {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    width: 40px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* WHALE BUBBLES */
+  .whale-canvas {
+    height: 280px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .bubble {
+    position: absolute;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    cursor: default;
+    transition: transform 0.3s ease;
+    animation: float 6s ease-in-out infinite;
+  }
+
+  .bubble:hover { transform: scale(1.08) !important; z-index: 10; }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-8px); }
+  }
+
+  .bubble-token {
+    font-family: 'Space Mono', monospace;
+    font-weight: 700;
+    font-size: 0.6rem;
+    color: rgba(255,255,255,0.9);
+  }
+
+  .bubble-amount {
+    font-size: 0.5rem;
+    color: rgba(255,255,255,0.6);
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* NARRATIVE RADAR */
+  .radar-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-content: flex-start;
+  }
+
+  .radar-tag {
+    padding: 0.4rem 0.8rem;
+    border-radius: 20px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 700;
+    cursor: default;
+    transition: all 0.3s ease;
+    border: 1px solid;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .radar-tag::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .radar-tag:hover::before { opacity: 0.1; }
+
+  .radar-tag .heat {
+    display: inline-block;
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+
+  /* LIQUIDATION TICKER */
+  .liq-ticker {
+    overflow: hidden;
+    height: 100px;
+    position: relative;
+  }
+
+  .liq-item {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    animation: flashIn 0.4s ease;
+  }
+
+  @keyframes flashIn {
+    from { background: rgba(255,68,102,0.1); }
+    to { background: transparent; }
+  }
+
+  .liq-icon { font-size: 1rem; }
+
+  .liq-text { flex: 1; color: var(--text); }
+  .liq-amount { color: var(--red); font-weight: 700; }
+  .liq-time { color: var(--muted); }
+
+  /* TRENDING COINS */
+  .trending-list { display: flex; flex-direction: column; gap: 0.5rem; }
+
+  .trending-item {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .trending-rank {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+    width: 16px;
+  }
+
+  .trending-name {
+    flex: 1;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  .trending-symbol {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+  }
+
+  .trending-change {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 700;
+  }
+
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+
+  /* BIG STAT */
+  .stat-number {
+    font-family: 'Space Mono', monospace;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--green);
+    line-height: 1;
+    margin-bottom: 0.3rem;
+  }
+
+  .stat-label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* MINI STATS ROW */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stat-cell {
+    background: var(--bg);
+    padding: 1.2rem 1.5rem;
+    text-align: center;
+  }
+
+  .stat-cell .number {
+    font-family: 'Space Mono', monospace;
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin-bottom: 0.3rem;
+  }
+
+  .stat-cell .label {
+    font-size: 0.6rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  /* FOOTER */
+  footer {
+    padding: 1.5rem 2rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+  }
+
+  /* PRICE TICKER */
+  .price-ticker {
+    display: flex;
+    gap: 2rem;
+    overflow: hidden;
+    padding: 0.6rem 2rem;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .price-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+  }
+
+  .price-symbol { color: var(--muted); }
+  .price-value { color: var(--text); font-weight: 700; }
+
+  /* NARRATIVE SUMMARY */
+  .narrative-big {
+    font-size: 1.4rem;
+    font-weight: 800;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.8rem;
+  }
+
+  .narrative-context {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .pulse-ring {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border: 2px solid var(--green);
+    border-radius: 50%;
+    animation: ping 1.5s cubic-bezier(0,0,0.2,1) infinite;
+    margin-right: 0.4rem;
+  }
+
+  @keyframes ping {
+    0% { transform: scale(1); opacity: 1; }
+    75%, 100% { transform: scale(1.8); opacity: 0; }
+  }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* mobile */
+  @media (max-width: 768px) {
+    .dashboard { grid-template-columns: 1fr; }
+    .panel-wide, .panel-full { grid-column: span 1; }
+    .stats-row { grid-template-columns: repeat(2,1fr); }
+    .hero h1 { font-size: 3.5rem; }
+    nav { padding: 1rem; }
+    .price-ticker { gap: 1.2rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    CHAINLESS
+  </div>
+  <div class="nav-status">
+    <div class="live-badge">
+      <div class="live-dot"></div>
+      LIVE
+    </div>
+    <span id="clock">--:--:-- UTC</span>
+    <span id="block-num">block #--</span>
+  </div>
+</nav>
+
+<!-- PRICE TICKER -->
+<div class="price-ticker" id="price-ticker">
+  <div class="price-item"><span class="price-symbol">BTC</span><span class="price-value" id="p-btc">loading...</span></div>
+  <div class="price-item"><span class="price-symbol">ETH</span><span class="price-value" id="p-eth">loading...</span></div>
+  <div class="price-item"><span class="price-symbol">SOL</span><span class="price-value" id="p-sol">loading...</span></div>
+  <div class="price-item"><span class="price-symbol">BNB</span><span class="price-value" id="p-bnb">loading...</span></div>
+  <div class="price-item"><span class="price-symbol">ARB</span><span class="price-value" id="p-arb">loading...</span></div>
+  <div class="price-item"><span class="price-symbol">OP</span><span class="price-value" id="p-op">loading...</span></div>
+</div>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-eyebrow">Real-time onchain intelligence</div>
+  <h1>CHAINLESS</h1>
+  <div class="hero-sub">See what's happening onchain — <span>in english</span></div>
+</div>
+
+<!-- STATS ROW -->
+<div class="stats-row">
+  <div class="stat-cell">
+    <div class="number pos" id="stat-tvl">$--</div>
+    <div class="label">Total DeFi TVL</div>
+  </div>
+  <div class="stat-cell">
+    <div class="number" style="color:var(--purple)" id="stat-bridges">--</div>
+    <div class="label">Bridge Txns / hr</div>
+  </div>
+  <div class="stat-cell">
+    <div class="number" style="color:var(--amber)" id="stat-whales">--</div>
+    <div class="label">Whale Moves Today</div>
+  </div>
+  <div class="stat-cell">
+    <div class="number" style="color:var(--red)" id="stat-liqs">$--</div>
+    <div class="label">Liquidated 24h</div>
+  </div>
+</div>
+
+<!-- MAIN DASHBOARD -->
+<div class="dashboard">
+
+  <!-- LIVE NARRATIVE FEED -->
+  <div class="panel panel-wide">
+    <div class="panel-label">Live Narrative Feed</div>
+    <div class="feed-container">
+      <div id="feed"></div>
+    </div>
+  </div>
+
+  <!-- CURRENT NARRATIVE -->
+  <div class="panel">
+    <div class="panel-label">Market Narrative Now</div>
+    <div id="main-narrative">
+      <div class="narrative-big" id="narrative-title">Reading the chain...</div>
+      <div class="narrative-context" id="narrative-body">Scanning onchain signals across ETH, Base, Solana and Arbitrum...</div>
+    </div>
+    <br>
+    <div class="panel-label" style="margin-bottom:0.8rem">Hot Narratives</div>
+    <div class="radar-tags" id="radar-tags"></div>
+  </div>
+
+  <!-- CHAIN ACTIVITY -->
+  <div class="panel panel-full">
+    <div class="panel-label">Chain Activity — TVL & Momentum</div>
+    <div class="chain-bars" id="chain-bars"></div>
+  </div>
+
+  <!-- WHALE WATCH -->
+  <div class="panel panel-wide">
+    <div class="panel-label">Whale Watch — Large Moves</div>
+    <div class="whale-canvas" id="whale-canvas"></div>
+  </div>
+
+  <!-- TRENDING COINS -->
+  <div class="panel">
+    <div class="panel-label">Trending Coins</div>
+    <div class="trending-list" id="trending-list">
+      <div style="font-family:'Space Mono',monospace;font-size:0.65rem;color:var(--muted)">fetching data...</div>
+    </div>
+  </div>
+
+  <!-- LIQUIDATION TICKER -->
+  <div class="panel panel-full">
+    <div class="panel-label">Liquidation Radar — Positions Getting Flushed</div>
+    <div class="liq-ticker" id="liq-ticker"></div>
+  </div>
+
+</div>
+
+<!-- FOOTER -->
+<footer>
+  <span>CHAINLESS — onchain intelligence</span>
+  <span>Data: DeFiLlama · CoinGecko · Binance · Simulated</span>
+  <span id="last-update">Last update: --</span>
+</footer>
+
+<script>
+// ═══════════════════════════════════════════════
+// NARRATIVE ENGINE
+// ═══════════════════════════════════════════════
+const NARRATIVES = {
+  whale: [
+    { text: "Smart money quietly accumulating {token} — large wallets loading up", tag: "whale" },
+    { text: "Whale alert: {amount} worth of {token} moved to cold storage — conviction building", tag: "whale" },
+    { text: "{token} whale transferred to fresh wallet — preparing to deploy capital", tag: "whale" },
+    { text: "Institutional-size buy detected in {token} — this isn't retail", tag: "whale" },
+    { text: "OTC desk moving {amount} in {token} — big players positioning", tag: "whale" },
+  ],
+  bridge: [
+    { text: "Liquidity migrating from Ethereum to Base — L2 momentum building", tag: "bridge" },
+    { text: "Capital rotating out of Ethereum mainnet into Arbitrum — fees winning", tag: "bridge" },
+    { text: "Cross-chain bridge volume spiking — multichain season loading", tag: "bridge" },
+    { text: "Solana inflows surging via Wormhole — SOL ecosystem heating up", tag: "bridge" },
+    { text: "Base TVL rising fast — Coinbase's L2 capturing retail attention", tag: "bridge" },
+  ],
+  meme: [
+    { text: "Degen activity heating up — new dog coin narrative forming on Solana", tag: "meme" },
+    { text: "Meme season signals flashing — volume 10x on {token} in 2 hours", tag: "meme" },
+    { text: "CT attention rotating to AI memecoins — narrative convergence happening", tag: "meme" },
+    { text: "Copy-cat memes launching every hour — FOMO cycle beginning", tag: "meme" },
+    { text: "Solana pump.fun activity at weekly high — meme liquidity surging", tag: "meme" },
+  ],
+  rotate: [
+    { text: "Smart money rotating out of memes into AI infrastructure plays", tag: "rotate" },
+    { text: "Capital leaving BTC ETF proxies — rotating into DeFi blue chips", tag: "rotate" },
+    { text: "Narrative shift: RWA tokens seeing fresh inflows as rates narrative evolves", tag: "rotate" },
+    { text: "LSTfi accumulation detected — yield-bearing positions growing quietly", tag: "rotate" },
+    { text: "AI x crypto convergence trade activating — GPU coins pumping", tag: "rotate" },
+  ],
+  liq: [
+    { text: "Overleveraged longs getting wiped — market resetting for the next move", tag: "liq" },
+    { text: "Cascade liquidation in progress — stop hunts clearing weak hands", tag: "liq" },
+    { text: "{amount} in longs flushed in 5 mins — leverage reset, now what?", tag: "liq" },
+    { text: "Short squeeze building — bears getting punished after liquidations", tag: "liq" },
+  ],
+  ape: [
+    { text: "Retail wallets aping into {token} — CT narrative going viral", tag: "ape" },
+    { text: "New wallet cohort entering — Coinbase users aping into Base memes", tag: "ape" },
+    { text: "Copy trading bots piling into {token} — momentum intensifying", tag: "ape" },
+  ]
+};
+
+const TOKENS = ['ETH','BTC','SOL','ARB','OP','BASE','PEPE','WIF','BONK','JUP','W','STRK','TIA','INJ','RENDER'];
+const AMOUNTS = ['$2.4M','$850K','$12.7M','$4.1M','$31M','$1.9M','$7.3M','$500K','$22M'];
+
+function pickNarrative() {
+  const categories = Object.keys(NARRATIVES);
+  const cat = categories[Math.floor(Math.random() * categories.length)];
+  const items = NARRATIVES[cat];
+  const item = items[Math.floor(Math.random() * items.length)];
+  let text = item.text
+    .replace('{token}', TOKENS[Math.floor(Math.random() * TOKENS.length)])
+    .replace('{amount}', AMOUNTS[Math.floor(Math.random() * AMOUNTS.length)]);
+  return { text, tag: item.tag, cat };
+}
+
+const ICONS = {
+  whale: '🐋',
+  bridge: '🌉',
+  meme: '🐸',
+  rotate: '🔄',
+  liq: '💥',
+  ape: '🦍'
+};
+
+// ═══════════════════════════════════════════════
+// FEED
+// ═══════════════════════════════════════════════
+const feed = document.getElementById('feed');
+const MAX_FEED = 12;
+
+function addFeedItem() {
+  const n = pickNarrative();
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+  const el = document.createElement('div');
+  el.className = 'feed-item';
+  el.innerHTML = `
+    <div class="feed-icon ${n.cat}">${ICONS[n.tag]}</div>
+    <div>
+      <div class="feed-narrative">${n.text}</div>
+      <div class="feed-meta">
+        <span class="feed-tag tag-${n.tag}">${n.tag.toUpperCase()}</span>
+        ${timeStr} UTC
+      </div>
+    </div>
+  `;
+
+  feed.insertBefore(el, feed.firstChild);
+  const items = feed.querySelectorAll('.feed-item');
+  if (items.length > MAX_FEED) items[items.length - 1].remove();
+}
+
+// Init feed
+for (let i = 0; i < 7; i++) addFeedItem();
+setInterval(addFeedItem, 4000);
+
+// ═══════════════════════════════════════════════
+// CHAIN BARS (DeFiLlama)
+// ═══════════════════════════════════════════════
+const CHAINS = [
+  { name: 'Ethereum', id: 'Ethereum', color: '#627eea' },
+  { name: 'BSC', id: 'BSC', color: '#f0b90b' },
+  { name: 'Solana', id: 'Solana', color: '#9945ff' },
+  { name: 'Arbitrum', id: 'Arbitrum', color: '#12aaff' },
+  { name: 'Base', id: 'Base', color: '#0052ff' },
+  { name: 'Optimism', id: 'Optimism', color: '#ff0420' },
+  { name: 'Avalanche', id: 'Avalanche', color: '#e84142' },
+  { name: 'Polygon', id: 'Polygon', color: '#8247e5' },
+];
+
+async function fetchChainTVL() {
+  try {
+    const res = await fetch('https://api.llama.fi/v2/chains');
+    const data = await res.json();
+    const barsEl = document.getElementById('chain-bars');
+    barsEl.innerHTML = '';
+
+    let maxTVL = 0;
+    const found = [];
+    for (const chain of CHAINS) {
+      const d = data.find(c => c.name === chain.id || c.gecko_id === chain.id.toLowerCase());
+      if (d) {
+        found.push({ ...chain, tvl: d.tvl, change: d.change_1d || 0 });
+        if (d.tvl > maxTVL) maxTVL = d.tvl;
+      }
+    }
+
+    // Update total TVL stat
+    const total = data.slice(0,30).reduce((s,c) => s + (c.tvl||0), 0);
+    document.getElementById('stat-tvl').textContent = '$' + formatBig(total);
+
+    found.forEach(c => {
+      const pct = Math.round((c.tvl / maxTVL) * 100);
+      const changeStr = c.change >= 0
+        ? `<span class="pos">+${c.change.toFixed(1)}%</span>`
+        : `<span class="neg">${c.change.toFixed(1)}%</span>`;
+      const row = document.createElement('div');
+      row.className = 'chain-row';
+      row.innerHTML = `
+        <span class="chain-name">${c.name}</span>
+        <div class="chain-bar-track">
+          <div class="chain-bar-fill" style="width:0%;background:${c.color}" data-target="${pct}"></div>
+        </div>
+        <span class="chain-tvl">$${formatBig(c.tvl)}</span>
+        <span class="chain-change">${changeStr}</span>
+      `;
+      barsEl.appendChild(row);
+    });
+
+    // Animate bars
+    setTimeout(() => {
+      document.querySelectorAll('.chain-bar-fill').forEach(el => {
+        el.style.width = el.dataset.target + '%';
+      });
+    }, 100);
+
+  } catch(e) {
+    // Fallback static data
+    renderFallbackChains();
+  }
+}
+
+function renderFallbackChains() {
+  const fallback = [
+    { name:'Ethereum', tvl:'$51.2B', pct:100, change:'+1.2%', pos:true, color:'#627eea' },
+    { name:'BSC', tvl:'$6.4B', pct:12, change:'+0.8%', pos:true, color:'#f0b90b' },
+    { name:'Solana', tvl:'$8.1B', pct:16, change:'+3.4%', pos:true, color:'#9945ff' },
+    { name:'Arbitrum', tvl:'$3.2B', pct:6, change:'-0.5%', pos:false, color:'#12aaff' },
+    { name:'Base', tvl:'$2.8B', pct:5, change:'+5.1%', pos:true, color:'#0052ff' },
+    { name:'Optimism', tvl:'$1.1B', pct:2, change:'-1.2%', pos:false, color:'#ff0420' },
+  ];
+  const barsEl = document.getElementById('chain-bars');
+  barsEl.innerHTML = '';
+  fallback.forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'chain-row';
+    row.innerHTML = `
+      <span class="chain-name">${c.name}</span>
+      <div class="chain-bar-track">
+        <div class="chain-bar-fill" style="width:0%;background:${c.color}" data-target="${c.pct}"></div>
+      </div>
+      <span class="chain-tvl">${c.tvl}</span>
+      <span class="chain-change ${c.pos?'pos':'neg'}">${c.change}</span>
+    `;
+    barsEl.appendChild(row);
+  });
+  setTimeout(() => {
+    document.querySelectorAll('.chain-bar-fill').forEach(el => {
+      el.style.width = el.dataset.target + '%';
+    });
+  }, 100);
+}
+
+// ═══════════════════════════════════════════════
+// WHALE BUBBLES
+// ═══════════════════════════════════════════════
+function renderWhales() {
+  const canvas = document.getElementById('whale-canvas');
+  canvas.innerHTML = '';
+
+  const whales = [
+    { token:'ETH', amount:'$31M', size:110, color:'rgba(98,126,234,0.2)', border:'rgba(98,126,234,0.5)', x:8, y:10, delay:'0s' },
+    { token:'BTC', amount:'$22M', size:90, color:'rgba(245,158,11,0.2)', border:'rgba(245,158,11,0.5)', x:28, y:30, delay:'1s' },
+    { token:'SOL', amount:'$8.4M', size:72, color:'rgba(153,69,255,0.2)', border:'rgba(153,69,255,0.5)', x:52, y:8, delay:'0.5s' },
+    { token:'ARB', amount:'$4.1M', size:58, color:'rgba(18,170,255,0.2)', border:'rgba(18,170,255,0.4)', x:70, y:35, delay:'1.5s' },
+    { token:'WIF', amount:'$2.7M', size:48, color:'rgba(168,85,247,0.2)', border:'rgba(168,85,247,0.4)', x:18, y:55, delay:'0.8s' },
+    { token:'PEPE', amount:'$1.9M', size:42, color:'rgba(0,255,136,0.15)', border:'rgba(0,255,136,0.4)', x:42, y:50, delay:'2s' },
+    { token:'JUP', amount:'$850K', size:36, color:'rgba(255,68,102,0.15)', border:'rgba(255,68,102,0.4)', x:80, y:15, delay:'1.2s' },
+    { token:'TIA', amount:'$500K', size:30, color:'rgba(245,158,11,0.15)', border:'rgba(245,158,11,0.4)', x:62, y:60, delay:'0.3s' },
+  ];
+
+  whales.forEach(w => {
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    b.style.cssText = `
+      width:${w.size}px;
+      height:${w.size}px;
+      left:${w.x}%;
+      top:${w.y}%;
+      background:${w.color};
+      border:1px solid ${w.border};
+      animation-delay:${w.delay};
+    `;
+    b.innerHTML = `
+      <div class="bubble-token">${w.token}</div>
+      <div class="bubble-amount">${w.amount}</div>
+    `;
+    canvas.appendChild(b);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// LIQUIDATION TICKER
+// ═══════════════════════════════════════════════
+const LIQ_EVENTS = [
+  { icon:'💥', text:'BTC long liquidated on Binance', amount:'$2.1M', time:'just now' },
+  { icon:'💥', text:'ETH leveraged long wiped out on Bybit', amount:'$890K', time:'12s ago' },
+  { icon:'💥', text:'SOL short squeezed — bears punished', amount:'$340K', time:'28s ago' },
+  { icon:'💥', text:'ARB long cascade liquidation', amount:'$1.4M', time:'45s ago' },
+  { icon:'💥', text:'BTC short liquidated — bulls defending $60K', amount:'$3.2M', time:'1m ago' },
+  { icon:'💥', text:'DOGE leveraged long flushed', amount:'$210K', time:'2m ago' },
+  { icon:'💥', text:'ETH long liquidated — overleveraged position cleared', amount:'$4.7M', time:'3m ago' },
+];
+
+function renderLiqs() {
+  const ticker = document.getElementById('liq-ticker');
+  ticker.innerHTML = '';
+  const shuffled = [...LIQ_EVENTS].sort(() => Math.random() - 0.5).slice(0, 4);
+  shuffled.forEach(l => {
+    const el = document.createElement('div');
+    el.className = 'liq-item';
+    el.innerHTML = `
+      <span class="liq-icon">${l.icon}</span>
+      <span class="liq-text">${l.text}</span>
+      <span class="liq-amount">${l.amount}</span>
+      <span class="liq-time">${l.time}</span>
+    `;
+    ticker.appendChild(el);
+  });
+
+  // Update stat
+  const total = shuffled.reduce((s,l) => {
+    const n = parseFloat(l.amount.replace(/[$MK]/g, ''));
+    const m = l.amount.includes('M') ? 1000000 : 1000;
+    return s + n * m;
+  }, 0);
+  document.getElementById('stat-liqs').textContent = '$' + formatBig(total * 48);
+}
+
+// ═══════════════════════════════════════════════
+// RADAR TAGS
+// ═══════════════════════════════════════════════
+const RADAR = [
+  { label:'AI × Crypto', color:'#a855f7', heat:'🔥' },
+  { label:'Base Memes', color:'#0052ff', heat:'🔥' },
+  { label:'LSTfi', color:'#627eea', heat:'📈' },
+  { label:'RWA', color:'#10b981', heat:'📈' },
+  { label:'DePIN', color:'#f59e0b', heat:'🔥' },
+  { label:'SocialFi', color:'#ec4899', heat:'📊' },
+  { label:'ZK Rollups', color:'#06b6d4', heat:'📈' },
+  { label:'Restaking', color:'#8b5cf6', heat:'🔥' },
+  { label:'Dog Coins', color:'#f59e0b', heat:'🚀' },
+  { label:'Pump.fun', color:'#9945ff', heat:'🚀' },
+  { label:'BTC L2s', color:'#f97316', heat:'📊' },
+  { label:'Perp DEXs', color:'#14b8a6', heat:'📈' },
+];
+
+function renderRadar() {
+  const el = document.getElementById('radar-tags');
+  el.innerHTML = '';
+  const shuffled = [...RADAR].sort(() => Math.random() - 0.5);
+  shuffled.forEach((t, i) => {
+    const tag = document.createElement('div');
+    tag.className = 'radar-tag';
+    tag.style.cssText = `
+      color:${t.color};
+      border-color:${t.color}40;
+      background:${t.color}12;
+      animation: fadeUp 0.4s ${i * 0.05}s both;
+    `;
+    tag.textContent = `${t.heat} ${t.label}`;
+    el.appendChild(tag);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// TRENDING (CoinGecko)
+// ═══════════════════════════════════════════════
+async function fetchTrending() {
+  try {
+    const res = await fetch('https://api.coingecko.com/api/v3/search/trending');
+    const data = await res.json();
+    const list = document.getElementById('trending-list');
+    list.innerHTML = '';
+
+    data.coins.slice(0, 8).forEach((c, i) => {
+      const coin = c.item;
+      const change = coin.data?.price_change_percentage_24h?.usd || (Math.random() * 30 - 10);
+      const el = document.createElement('div');
+      el.className = 'trending-item';
+      el.innerHTML = `
+        <span class="trending-rank">#${i+1}</span>
+        <span class="trending-name">${coin.name}</span>
+        <span class="trending-symbol">${coin.symbol}</span>
+        <span class="trending-change ${change >= 0 ? 'pos' : 'neg'}">${change >= 0 ? '+' : ''}${change.toFixed(1)}%</span>
+      `;
+      list.appendChild(el);
+    });
+  } catch(e) {
+    const fallback = [
+      ['PEPE','Pepe','+18.4%',true],['WIF','dogwifhat','+12.1%',true],
+      ['BONK','Bonk','+9.8%',true],['FLOKI','Floki','+7.2%',true],
+      ['MOODENG','Moo Deng','+34.5%',true],['TURBO','Turbo','+5.1%',true],
+      ['MOG','Mog Coin','-3.2%',false],['BRETT','Brett','+21.0%',true],
+    ];
+    const list = document.getElementById('trending-list');
+    list.innerHTML = '';
+    fallback.forEach(([sym,name,chg,pos],i) => {
+      const el = document.createElement('div');
+      el.className = 'trending-item';
+      el.innerHTML = `
+        <span class="trending-rank">#${i+1}</span>
+        <span class="trending-name">${name}</span>
+        <span class="trending-symbol">${sym}</span>
+        <span class="trending-change ${pos?'pos':'neg'}">${chg}</span>
+      `;
+      list.appendChild(el);
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════
+// PRICES (Binance WebSocket)
+// ═══════════════════════════════════════════════
+function connectPrices() {
+  const symbols = ['btcusdt','ethusdt','solusdt','bnbusdt','arbusdt','opusdt'];
+  const ids = { btcusdt:'btc', ethusdt:'eth', solusdt:'sol', bnbusdt:'bnb', arbusdt:'arb', opusdt:'op' };
+
+  try {
+    const streams = symbols.map(s => `${s}@ticker`).join('/');
+    const ws = new WebSocket(`wss://stream.binance.com:9443/stream?streams=${streams}`);
+
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (!msg.data) return;
+      const d = msg.data;
+      const sym = d.s.toLowerCase();
+      const id = ids[sym];
+      if (!id) return;
+      const price = parseFloat(d.c);
+      const change = parseFloat(d.P);
+      const el = document.getElementById('p-' + id);
+      if (el) {
+        el.textContent = '$' + price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        el.style.color = change >= 0 ? 'var(--green)' : 'var(--red)';
+      }
+    };
+
+    ws.onerror = () => setFallbackPrices();
+  } catch(e) {
+    setFallbackPrices();
+  }
+}
+
+function setFallbackPrices() {
+  const prices = { btc:'$67,420', eth:'$3,521', sol:'$182', bnb:'$594', arb:'$1.18', op:'$2.84' };
+  Object.entries(prices).forEach(([k,v]) => {
+    const el = document.getElementById('p-' + k);
+    if (el) { el.textContent = v; el.style.color = 'var(--green)'; }
+  });
+}
+
+// ═══════════════════════════════════════════════
+// MAIN NARRATIVE (rotating)
+// ═══════════════════════════════════════════════
+const MAIN_NARRATIVES = [
+  { title: 'Smart money rotating into Base AI tokens', body: 'On-chain data shows 47 wallets flagged as institutional quietly accumulating AI-adjacent tokens on Base. Bridge inflows from ETH up 340% in 6h.' },
+  { title: 'Solana meme season fully underway', body: 'pump.fun launching 800+ new tokens per day. Retail aping hard. SOL network fees up 5x. Classic late-cycle signal — watch for exhaustion.' },
+  { title: 'Ethereum L2 war heating up', body: 'Base growing fastest by TVL. Arbitrum defending DeFi dominance. Optimism losing ground. ETH mainnet becoming a settlement layer.' },
+  { title: 'Overleveraged bulls getting flushed', body: '$180M liquidated in 4 hours. Market resetting. Historically, major liquidation cascades precede strong reversals — watch the bounce.' },
+  { title: 'RWA narrative quietly gaining traction', body: 'Real-world asset tokens seeing sustained accumulation from wallets linked to TradFi. Quiet, institutional — no CT hype yet. Early signal.' },
+  { title: 'BTC dominance rising — altcoin rotation pausing', body: 'Capital flowing back to BTC as macro uncertainty returns. DeFi TVL stable but altcoins bleeding sats. Patient hands holding ETH and SOL.' },
+];
+
+let narrativeIdx = 0;
+function rotateNarrative() {
+  const n = MAIN_NARRATIVES[narrativeIdx % MAIN_NARRATIVES.length];
+  document.getElementById('narrative-title').textContent = n.title;
+  document.getElementById('narrative-body').textContent = n.body;
+  narrativeIdx++;
+}
+rotateNarrative();
+setInterval(rotateNarrative, 12000);
+
+// ═══════════════════════════════════════════════
+// CLOCK & BLOCK
+// ═══════════════════════════════════════════════
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toUTCString().split(' ')[4] + ' UTC';
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+let fakeBlock = 19800000 + Math.floor(Math.random() * 200000);
+setInterval(() => {
+  fakeBlock += Math.random() < 0.5 ? 1 : 0;
+  document.getElementById('block-num').textContent = 'block #' + fakeBlock.toLocaleString();
+}, 13000);
+document.getElementById('block-num').textContent = 'block #' + fakeBlock.toLocaleString();
+
+// ═══════════════════════════════════════════════
+// STATS
+// ═══════════════════════════════════════════════
+document.getElementById('stat-bridges').textContent = (Math.floor(Math.random() * 400) + 800).toLocaleString();
+document.getElementById('stat-whales').textContent = Math.floor(Math.random() * 40) + 120;
+
+setInterval(() => {
+  document.getElementById('last-update').textContent =
+    'Last update: ' + new Date().toLocaleTimeString();
+}, 30000);
+document.getElementById('last-update').textContent =
+  'Last update: ' + new Date().toLocaleTimeString();
+
+// ═══════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════
+function formatBig(n) {
+  if (n >= 1e12) return (n/1e12).toFixed(1) + 'T';
+  if (n >= 1e9) return (n/1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return n.toFixed(0);
+}
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+fetchChainTVL();
+fetchTrending();
+renderWhales();
+renderRadar();
+renderLiqs();
+connectPrices();
+
+// Refresh intervals
+setInterval(fetchChainTVL, 60000);
+setInterval(fetchTrending, 120000);
+setInterval(renderLiqs, 30000);
+setInterval(renderRadar, 45000);
+setInterval(renderWhales, 20000);
+</script>
+</body>
+</html>
